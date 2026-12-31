@@ -30,7 +30,7 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 |---|---|
 | US-09 Pause et abandon en cours de partie | fait |
 | US-10 Scores gardés sur la disquette | fait, et les touches choisies |
-| Un paquet pour le catalogue Prophet, fiche asteroides-squale | prêt et essayé, pas encore publié |
+| Un paquet pour le catalogue Prophet, fiche asteroides-squale | fait |
 
 ## Ensuite
 

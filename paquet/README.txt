@@ -21,3 +21,4 @@ Asteroids is a game by Atari (1979) and remains the property of its owners.
 This clone has its own code. Program by Benedicte Marty (2026), from the
 same author's AsteroNeo. Cover picture generated with Gemini (Google).
 Licence: see LICENSE.txt and NOTICE.txt.
+Sources: https://github.com/benedictemarty/SQLAsteroides

@@ -8,6 +8,8 @@
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
+Prêt à jouer, en cartouche, cassette et disquette : [fiche sur Prophet](https://prophet.3617.fr/app/asteroides-squale).
+
 ## Construire et lancer
 
 Il faut `gcc`, `make`, `python3` et le dossier [Phosquale](https://github.com/benedictemarty/Phosquale), construit, à côté de celui-ci (sinon `make PHOSQUALE=chemin`).
