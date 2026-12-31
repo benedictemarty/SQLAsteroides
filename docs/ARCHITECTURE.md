@@ -1,0 +1,59 @@
+# Architecture
+
+| Fichier | Contenu |
+|---|---|
+| `src/asteroides.asm` | le jeu, en un seul morceau en C100 |
+| `src/disquette.asm` | le même programme en fichier de disquette, `SQLASTER.CMD` |
+| `tools/formes.py` | traduit les tables d'AsteroNeo (`donnees/`) et l'air du titre |
+| `tools/vues.sh` | copies d'écran dans `build/vues` |
+| `tests/test_asteroides.c` | onze suites, sur la machine entière |
+
+`reference/asteroneo` est un clone de l'original, pour lecture : ni suivi par git, ni utilisé par la construction.
+
+## D'AsteroNeo au Squale
+
+| AsteroNeo (Neo6502) | SQLASTEROIDES (Squale) |
+|---|---|
+| C et 65C02, 6,25 MHz | assembleur 6809, 875 kHz |
+| terrain de 320 x 240, coordonnées sur 16 bits, instances fantômes aux bords | 256 x 256 : une coordonnée est un octet, son débordement fait le tour ; l'écran cyclique de l'EF9365 replie les dessins |
+| tracé XOR | pas de XOR : l'ancien dessin est retracé en noir, puis le nouveau |
+| 30 pas par seconde | 25 : durées réduites d'autant, vitesses par pas gardées |
+| générateur de sons à files de notes | AY-3-8910, trois voies, effets en tables |
+| score binaire sur 16 bits, cinq chiffres | décimal, six chiffres |
+| messages en anglais, monochrome | en français, un peu de couleur |
+
+Autres différences voulues :
+
+- une partie commence sur un terrain neuf, différent à chaque fois, et non avec les astéroïdes du titre ; l'appui qui la lance ne tire pas ;
+- mourir dans l'hyperespace montre des débris ;
+- Échap ramène au titre, il n'y a pas de système à qui rendre la main ;
+- la petite soucoupe vise par le plus court chemin, à travers les bords ;
+- l'éclat d'un astéroïde dure deux pas à l'écran, mais disparaît si un autre éclate en même temps, comme dans l'original.
+
+Gardés : six astéroïdes au plus, donc parfois moins de trois morceaux ; vagues de trois, quatre, puis cinq.
+
+## Dessins
+
+Un dessin est un décalage de départ, puis des vecteurs courts de l'EF9365, un octet chacun, trois points au plus, et un zéro. Le circuit garde la place de la plume : `trace` n'a que l'octet suivant à donner, en vingt-cinq cycles. `pose` retient ce qui est tracé (place et dessin) et n'efface que si cela change.
+
+Effacer un objet troue ceux qu'il croise. Les objets sont retracés à chaque pas ; les textes sont retouchés par `soigne`, quelques caractères à la fois.
+
+## Un pas de jeu
+
+Deux images de 17 472 cycles. Première : les tracés, vaisseau et tirs d'abord, pendant le retour du faisceau. Seconde : touches et règles. `pouls`, appelé tout au long du pas, guette le début de chaque retour : il compte les images et fait avancer les sons. Il faut l'appeler au moins tous les 3 000 cycles.
+
+Mesuré dans l'émulateur avec un joueur automatique : aucun pas en retard sur 5 454, ni dans le pire cas essayé (six gros astéroïdes, soucoupe, cinq tirs, débris). Le vaisseau manque à l'écran dans 32 images sur 7 661.
+
+## Mémoire
+
+| Adresses | Contenu |
+|---|---|
+| 0000-0166 | variables, mises à zéro au lancement |
+| sous BF00 | la pile |
+| C100-DCE6 environ | programme et données ; un peu moins de 800 octets libres avant DFFF |
+
+Les scores affichés, les noms de touches et la couleur des lignes du tableau s'écrivent dans les pages de texte du programme, en mémoire vive.
+
+## Tests
+
+`formes` (sommets comparés aux tables d'AsteroNeo), `regles` (physique comparée au calcul de l'original, tirs, vagues, hyperespace, manette), `chocs`, `soucoupe`, `fin` (tableau des scores), `touches`, `sons`, `traces` (aucun point oublié après 4 000 pas au hasard), `joueur` (cadence), `cassette`, `disquette` (moniteurs libre et d'origine, SQDOS).

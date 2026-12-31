@@ -1,0 +1,8 @@
+build/
+reference/
+__pycache__/
+# tenus en local uniquement
+CHANGELOG.md
+ROADMAP.md
+changelog.md
+roadmap.md
