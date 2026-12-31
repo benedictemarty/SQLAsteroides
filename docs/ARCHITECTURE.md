@@ -4,6 +4,7 @@
 |---|---|
 | `src/asteroides.asm` | le jeu : programme en C100, textes et tables en 4000 |
 | `src/disquette.asm` | le même programme en fichier de disquette, `SQLASTER.CMD` |
+| `paquet/` | fiche, notice et jaquette du catalogue Prophet (`make dist`) |
 | `tools/formes.py` | traduit les tables d'AsteroNeo (`donnees/`) et l'air du titre |
 | `tools/vues.sh` | copies d'écran dans `build/vues` |
 | `tests/test_asteroides.c` | quinze suites, sur la machine entière |

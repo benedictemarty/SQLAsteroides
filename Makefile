@@ -84,3 +84,15 @@ tests: $(SUITES:%=test_%)
 $(SUITES:%=test_%): test_%: $(B)/test_asteroides all
 	$< $* $(B)/asteroides
 -include $(wildcard $(B)/*.d $(B)/phosquale/*.d $(B)/phosquale/*/*.d)
+
+# dossier pour le catalogue Prophet, build/paquet/asteroides-squale, et sa jaquette
+D := $(B)/paquet/asteroides-squale
+dist: all
+	mkdir -p $(D)
+	for e in rom wav imd; do cp $(B)/asteroides.$$e $(D)/sqlaster.$$e; done
+	cp LICENSE $(D)/LICENSE.txt && cp NOTICE.md $(D)/NOTICE.txt
+	for f in README.txt desc.yaml; do sed "s/@VERSION@/$$(cat VERSION)/g;s/@DATE@/$$(date +%F)/" paquet/$$f > $(D)/$$f; done
+	python3 paquet/couverture.py $(D).png "SQL ASTEROIDES" "Arcade shooter for the Squale" paquet/asteroides.jpg paquet/squale.png 10 200
+test_paquet: dist
+	sh tests/test_paquet.sh $(PHOSQUALE)/phosquale $(D)
+.PHONY: dist test_paquet

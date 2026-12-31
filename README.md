@@ -18,6 +18,7 @@ make run            # par la cartouche
 make run-cassette   # par la cassette
 make run-disquette  # par la disquette, qui garde scores et touches
 make -j8 tests
+make test_paquet    # build/paquet : dossier et jaquette pour le catalogue Prophet, essayés
 ```
 
 `make run-disquette` joue avec `disquettes/sqlaster.imd`. Elle est refaite quand le jeu change, en reprenant ce qu'elle garde. L'émulateur l'enregistre quand on le quitte.

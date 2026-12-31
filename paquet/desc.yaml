@@ -1,0 +1,14 @@
+title: SQL Asteroides (Squale)
+author: Bénédicte Marty
+platform: squale
+date: @DATE@
+version-number: @VERSION@
+description: >
+  Clone of the arcade game Asteroids (Atari, 1979) for the Apollo 7 Squale, a
+  French computer of 1984, rewritten in 6809 assembly from AsteroNeo. Waves of
+  splitting rocks, two flying saucers, hyperspace, five best scores with
+  initials, demonstration, pause, and keys of your choice. One player, in
+  French. The same game in three forms: cartridge (.rom), tape (.wav, a minute
+  and a half) and floppy disk (.imd), which keeps scores and keys. Tested in
+  the Phosquale emulator only, never on a real Squale.
+tags: [jeu, arcade, asteroids, squale, 6809, beta]
