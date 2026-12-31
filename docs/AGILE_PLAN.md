@@ -16,6 +16,14 @@ Construction sans avertissement, `make tests` réussi, documentation et journal 
 | US-06 Je choisis mes touches, ou la manette | fait |
 | US-07 Je charge le jeu par cartouche, cassette ou disquette | fait |
 
+## Sprint 2, version 0.2.0 (2026-12-31) : terminé
+
+| Histoire | État |
+|---|---|
+| US-12 Un vrai écran titre : logo en traits, barème illustré | fait |
+| US-13 Je signe mon score dans le Hall of Fame, montré pendant l'attente | fait |
+| US-14 Sans joueur, le jeu fait sa démonstration | fait |
+
 ## Ensuite
 
 | Histoire | État |

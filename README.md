@@ -2,9 +2,9 @@
 
 [AsteroNeo](https://github.com/benedictemarty/asteroneo) (Neo6502) porté sur le Squale d'Apollo 7 (6809, 1984). AsteroNeo vient lui-même d'[Astéroric](https://github.com/benedictemarty/oric-asteroids) (Oric-1), clone d'étude d'*Asteroids* (Atari, 1979).
 
-![Titre, partie, débris et choix des touches](docs/ecrans.png)
+![Titre, tableau des scores, démonstration et saisie des initiales](docs/ecrans.png)
 
-**Version 0.1.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.2.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -33,7 +33,9 @@ Depuis SQDOS : copier `SQLASTER.CMD` sur la disquette du système, puis taper `S
 | K, au titre | | choisir les cinq touches (Échap : ne rien changer) |
 | Échap, après la partie | | revenir au titre |
 
-Gros astéroïde : 20 points ; moyen : 50 ; petit : 100 ; grande soucoupe : 200 ; petite : 1 000. Un vaisseau de plus tous les 10 000 points. Les touches choisies et les cinq meilleurs scores sont perdus à l'extinction, comme dans AsteroNeo.
+Gros astéroïde : 20 points ; moyen : 50 ; petit : 100 ; grande soucoupe : 200 ; petite : 1 000. Un vaisseau de plus tous les 10 000 points. Sans jouer, l'attente enchaîne le titre, le « Hall of Fame » et une démonstration muette, en boucle ; espace lance une partie à tout moment. Un des cinq meilleurs scores ? Gauche et droite choisissent vos trois initiales, tir les valide.
+
+Les touches choisies et le tableau sont perdus à l'extinction, comme dans AsteroNeo.
 
 ## Documentation
 

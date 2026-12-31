@@ -45,6 +45,26 @@ def chemin(points):
     return octets + [0]
 
 
+# lettres du logo, sur une grille de 4 x 8 : lignes brisées
+LETTRES = {
+    "S": ["48 08 05 45 40 00"], "Q": ["00 08 48 42 20 00", "22 40"], "L": ["08 00 40"], "A": ["00 06 28 46 40", "03 43"],
+    "T": ["08 48", "28 20"], "E": ["48 08 00 40", "04 34"], "R": ["00 08 48 44 04", "14 40"], "O": ["00 08 48 40 00"],
+    "I": ["08 48", "28 20", "00 40"], "D": ["00 08 28 46 42 20 00"],
+}
+
+
+def lettre(lignes):
+    """Lignes brisées, plume levée (3) de l'une à l'autre."""
+    octets, ici = [0, 0], (0, 0)
+    for ligne in lignes:
+        points = [(int(c[0]) * 13 // 4, int(c[1]) * 4) for c in ligne.split()]
+        octets += [3, *segment(ici, points[0]), 2]
+        for a, b in zip(points, points[1:]):
+            octets += segment(a, b)
+        ici = points[-1]
+    return octets + [0]
+
+
 def nuage(points):
     """Points isolés : plume levée (3), déplacement, plume baissée (2), un point."""
     octets, ici = [points[0][0] & 255, points[0][1] & 255, 0x81], points[0]
@@ -82,6 +102,10 @@ def main():
     fdb("vai_l", [f"vai_{a}" for a in range(32)])
     fdb("fla_l", [f"fla_{a}" for a in range(32)])
     fcb("pousse", pousse)
+
+    for c, lignes in LETTRES.items():
+        fcb(f"log_{c}", lettre(lignes))
+    fdb("log_l", [f"log_{c}" for c in "SQLASTEROIDES"])
 
     # soucoupes : coque, ligne médiane, dôme
     fcb("sou_g", chemin([(-8, 1), (-4, -3), (4, -3), (8, 1), (-8, 1), (-2, 1), (-4, 4), (4, 4), (2, 1)]))

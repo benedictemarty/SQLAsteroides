@@ -10,7 +10,7 @@ B := build
 COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 io/keyboard io/acia6850 storage/tape storage/disk storage/state io/net io/modem io/wifi io/picowifi/pont io/picowifi/at_modem io/printer io/png io/wd1770 debug/disasm debug/debug config ui/menu
 COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o $(B)/phosquale/charset.o
 LIBS := $(B)/depart.inc $(B)/outils.inc $(B)/formes.inc
-SUITES := formes regles chocs soucoupe fin touches sons traces joueur cassette disquette
+SUITES := formes regles chocs soucoupe fin attente touches sons traces joueur cassette disquette
 
 .PHONY: all run run-cassette run-disquette tests $(SUITES:%=test_%)
 all: $(B)/asteroides.rom $(B)/asteroides.wav $(B)/asteroides.imd
@@ -30,21 +30,23 @@ $(B)/disque: $(PHOSQUALE)/tools/disque.c
 	@mkdir -p $(B)
 	$(CC) -O2 -w -o $@ $<
 
-# un seul morceau, en C100
+# deux morceaux : le programme en C100, textes et tables en 4000 ; la cartouche les met bout à bout, la cassette les range elle-même
 adr = $$(( 0x$$(awk '$$1 == "$(1)" { print $$2 }' $(B)/asteroides.sym) ))
 $(B)/asteroides.rom: src/asteroides.asm $(LIBS) $(B)/asmram
-	$(B)/asmram $< $(B)/asteroides.bin -r 0 DFFF -z programme C100 DFFF -s $(B)/asteroides.sym -L $(B)/asteroides.lst
-	tail -c +$$(( 0xC100 + 1 )) $(B)/asteroides.bin | head -c $$(( $(call adr,fin) - 0xC100 )) > $@
+	$(B)/asmram $< $(B)/asteroides.bin -r 0 DFFF -z programme C100 DFFF -z données 4000 BDFF -s $(B)/asteroides.sym -L $(B)/asteroides.lst
+	tail -c +$$(( 0xC100 + 1 )) $(B)/asteroides.bin | head -c $$(( $(call adr,fin) - 0xC100 )) > $(B)/programme.bin
+	tail -c +$$(( 0x4000 + 1 )) $(B)/asteroides.bin | head -c $$(( $(call adr,loin_fin) - 0x4000 )) > $(B)/donnees.bin
+	cat $(B)/programme.bin $(B)/donnees.bin > $@
 $(B)/asteroides.wav: $(B)/asteroides.rom $(B)/cassette
-	$(B)/cassette creer $@ -l $$(awk '$$1 == "jeu" { print $$2 }' $(B)/asteroides.sym) $<@C100
+	$(B)/cassette creer $@ -l $$(awk '$$1 == "jeu" { print $$2 }' $(B)/asteroides.sym) $(B)/donnees.bin@4000 $(B)/programme.bin@C100
 
 # la disquette démarre seule ; SQLASTER.CMD se lance aussi depuis un DOS
 $(B)/amorce.bin: $(PHOSQUALE)/dos/amorce.asm $(PHOSQUALE)/dos/equ.inc $(B)/asmram
 	$(B)/asmram $< $@ -r C100 C1FF -z amorce C100 C1FF
 $(B)/SQLASTER.CMD: src/disquette.asm $(B)/asteroides.rom
 	awk '$$1 == "jeu" { print "lance EQU $$" $$2 }' $(B)/asteroides.sym > $(B)/disquette.equ
-	od -An -v -tx1 $(B)/asteroides.rom | sed 's/ \(..\)/,$$\1/g; s/^,/        FCB /' > $(B)/programme.fcb
-	$(B)/asmram $< $@ -l 1000 -z programme 1000 3FFF
+	for n in programme donnees; do od -An -v -tx1 $(B)/$$n.bin | sed 's/ \(..\)/,$$\1/g; s/^,/        FCB /' > $(B)/$$n.fcb; done
+	$(B)/asmram $< $@ -l 1000 -z programme 1000 3FFF -z données 4000 BDFF
 $(B)/asteroides.imd: $(B)/SQLASTER.CMD $(B)/amorce.bin $(B)/disque
 	$(B)/disque creer $@ -n SQLASTER -v 1 -s
 	$(B)/disque ajouter $@ -b $(B)/SQLASTER.CMD SQLASTER.CMD

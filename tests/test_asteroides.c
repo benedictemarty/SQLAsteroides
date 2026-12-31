@@ -111,7 +111,7 @@ static void formes(void)
 /* ---------- règles ---------- */
 static void regles(void)
 {
-    allume(); CHECK(au_titre()); CHECK(compte(4, 160, 195) > 800); pas(20, 0); copie("titre");
+    allume(); CHECK(au_titre()); CHECK(compte(6, 188, 226) > 300); pas(20, 0); copie("titre");
     uint8_t avant[6 * L_AST]; memcpy(avant, ast(0), sizeof avant); pas(20, 0); CHECK(memcmp(avant, ast(0), sizeof avant)); CHECK_EQ(restent(), 3);
     commence(); CHECK_EQ(o("vies"), 3); CHECK_EQ(score(), 0); CHECK_EQ(restent(), 3); CHECK_EQ(o("vague"), 1); CHECK_EQ(vais()[1], 128); CHECK_EQ(vais()[3], 128);
     pas(10, 0); copie("jeu"); garde();
@@ -250,7 +250,21 @@ static void soucoupe(void)
 }
 
 /* ---------- fin de partie et tableau ---------- */
-static int rang(int i) { const uint8_t *p = m->ram + S("top") + 3 * i; int n = 0; for (int k = 0; k < 3; k++) n = n * 100 + (p[k] >> 4) * 10 + (p[k] & 15); return n; }
+static int rang(int i) { const uint8_t *p = m->ram + S("top") + 6 * i; int n = 0; for (int k = 0; k < 3; k++) n = n * 100 + (p[k] >> 4) * 10 + (p[k] & 15); return n; }
+static void signe(const char *n)                             /* saisit trois initiales, une fois l'écran de saisie venu */
+{
+    for (int i = 0; i < 300 && mot(S("page2")) != (int)S("p_saisie"); i++) pas(1, 0);
+    CHECK_EQ(mot(S("page2")), S("p_saisie")); pas(2, 0);
+    for (int k = 0; k < 3; k++) {
+        CHECK_EQ(o("sai_n"), 3 - k);
+        for (int i = 0; i < 200 && m->ram[S("t_init") + (unsigned)k] != n[k]; i++) pas(1, DROITE);
+        CHECK_EQ(m->ram[S("t_init") + (unsigned)k], n[k]); if (k == 2) copie("initiales");
+        pas(1, TIR); pas(2, 0);
+    }
+    CHECK_EQ(o("sai_n"), 0); CHECK_EQ(mot(S("page2")), S("p_top"));
+}
+static const char *paraphe(int i) { static char s3[4]; memcpy(s3, m->ram + S("top") + 6 * i + 3, 3); return s3; }
+static int teinte(int i) { return m->ram[S("p_top_l") + 19 * (unsigned)i + 1]; }
 static void tue(void) { seul(); met("vies", 1); pose_ast(0, 0, 0, vais()[1], vais()[3]); pas(1, TIR); CHECK_EQ(o("fini"), 1); }
 static void fin(void)
 {
@@ -258,15 +272,49 @@ static void fin(void)
     commence(); score_a(0, 0x03, 0x20); tue();
     CHECK_EQ(rang(2), 320); CHECK_EQ(rang(3), 200); CHECK_EQ(rang(4), 100);
     pas(37, TIR); CHECK_EQ(mot(S("page2")), 0); pas(3, TIR); CHECK_EQ(mot(S("page2")), S("p_fini")); copie("fini");
-    pas(130, TIR); CHECK_EQ(mot(S("page2")), S("p_top")); CHECK(!memcmp(m->ram + S("p_top_l") + 28 + 4, "3  000320", 9)); CHECK_EQ(m->ram[S("p_top_l") + 28 + 1], 0x41); CHECK_EQ(m->ram[S("p_top_l") + 1], 0x44);
-    pas(20, TIR); CHECK_EQ(mot(S("page3")), 0); CHECK_EQ(o("fini"), 1);                          /* le tir tenu depuis la mort ne relance pas */
+    pas(130, TIR); CHECK_EQ(mot(S("page2")), S("p_saisie")); CHECK_EQ(o("sai_n"), 3); pas(20, TIR); CHECK_EQ(o("sai_n"), 3);     /* le tir tenu depuis la mort ne valide rien */
+    signe("BMZ"); CHECK(!memcmp(m->ram + S("p_top_l") + 2 * 19 + 4, "3  000320  BMZ", 15)); CHECK(!strcmp(paraphe(2), "BMZ")); CHECK_EQ(teinte(2), 0x41); CHECK_EQ(teinte(0), 0x44);
     pas(20, 0); CHECK_EQ(mot(S("page3")), S("p_encore")); copie("tableau");
     pas(2, TIR); CHECK(en_jeu()); CHECK_EQ(o("fini"), 0); CHECK_EQ(score(), 0); CHECK_EQ(o("vies"), 3); CHECK_EQ(restent(), 3); CHECK_EQ(o("vague"), 1); CHECK_EQ(mot(S("page2")), 0);
     /* deuxième partie : premier rang ; Échap revient au titre ; égalité : le plus ancien reste devant */
-    score_a(0x12, 0x34, 0x50); tue(); CHECK_EQ(rang(0), 123450); CHECK_EQ(rang(1), 1000); CHECK_EQ(rang(3), 320); pas(200, 0); pas(2, ECHAP); CHECK(au_titre());
-    commence(); score_a(0x12, 0x34, 0x50); tue(); CHECK_EQ(rang(0), 123450); CHECK_EQ(rang(1), 123450); CHECK_EQ(m->ram[S("p_top_l") + 1], 0x44); CHECK_EQ(m->ram[S("p_top_l") + 14 + 1], 0x41);
-    pas(200, 0); pas(2, ECHAP); commence(); score_a(0, 0, 0x20); tue(); CHECK_EQ(rang(4), 320); for (int i = 0; i < 5; i++) CHECK_EQ(m->ram[S("p_top_l") + 14 * (unsigned)i + 1], 0x44);
+    score_a(0x12, 0x34, 0x50); tue(); CHECK_EQ(rang(0), 123450); CHECK_EQ(rang(1), 1000); CHECK_EQ(rang(3), 320); signe("AAA"); CHECK(!strcmp(paraphe(3), "BMZ")); pas(5, 0); pas(2, ECHAP); CHECK(au_titre());
+    commence(); score_a(0x12, 0x34, 0x50); tue(); signe("CDE"); CHECK_EQ(rang(0), 123450); CHECK_EQ(rang(1), 123450); CHECK(!strcmp(paraphe(0), "AAA")); CHECK(!strcmp(paraphe(1), "CDE")); CHECK_EQ(teinte(0), 0x44); CHECK_EQ(teinte(1), 0x41);
+    /* score trop faible : pas de saisie */
+    pas(5, 0); pas(2, ECHAP); commence(); score_a(0, 0, 0x20); tue(); CHECK_EQ(rang(4), 320); for (int i = 0; i < 5; i++) CHECK_EQ(teinte(i), 0x44);
+    pas(200, 0); CHECK_EQ(mot(S("page2")), S("p_top")); CHECK_EQ(mot(S("page3")), S("p_encore"));
     CHECK(!souc()[0]); for (int i = 0; i < 300; i++) { pas(1, 0); CHECK(!souc()[0]); }           /* pas de soucoupe après la fin */
+    /* de A, la gauche va à Z, et la droite en revient */
+    pas(2, ECHAP); commence(); score_a(0x20, 0, 0); tue(); for (int i = 0; i < 300 && mot(S("page2")) != (int)S("p_saisie"); i++) pas(1, 0);
+    pas(2, 0); pas(1, GAUCHE); CHECK_EQ(m->ram[S("t_init")], 'Z'); pas(6, 0); pas(1, DROITE); CHECK_EQ(m->ram[S("t_init")], 'A');
+}
+
+/* ---------- attente : titre, tableau, démonstration, et retour ---------- */
+static int muettes(void) { return !((m->ay.reg[8] | m->ay.reg[9] | m->ay.reg[10]) & 15); }
+static void attente(void)
+{
+    allume(); CHECK(au_titre()); pas(12, 0); copie("titre");
+    /* logo, barème et textes effacés à la main : tout se retrace */
+    int plein = compte(6, 188, 226); for (int y = 90; y < 226; y++) for (int x = 0; x < 256; x++) m->gdp.vram[(255 - y) << 8 | x] = 0xF;
+    pas(30, 0); CHECK(compte(6, 188, 226) > plein * 9 / 10); CHECK(compte(2, 108, 150) > 60); CHECK(compte(0, 108, 150) > 80);
+    int n = 0; for (; n < 300 && au_titre(); n++) pas(1, 0);
+    CHECK_EQ(mot(S("page1")), S("p_top")); CHECK(!memcmp(m->ram + S("p_top_l") + 4, "1  001000  SQL", 15)); pas(5, 0); copie("renommee"); CHECK_EQ(compte(6, 0, 256), 0);
+    for (n = 0; n < 300 && !o("demo"); n++) pas(1, 0);
+    CHECK(n > 185 && n < 200); CHECK(en_jeu()); CHECK_EQ(mot(S("page2")), S("p_demo")); garde();
+
+    /* la démonstration joue, se tait, marque des points, puis rend la main au titre sans toucher au tableau */
+    int bouge = 0, tirs = 0, points = 0, parties = 0; long duree = 0;
+    for (int g = 1; g < 200; g += 40) {
+        repart(); met("hasard", g); parties++;
+        for (n = 0; n < 800 && o("demo"); n++) { pas(1, 0); if (!o("demo")) break; bouge |= o("angle") != 0; tirs |= obus(0)[0]; if (score() > points) points = score(); CHECK(muettes()); if (g == 1 && n == 150) copie("demo"); if (failures) return; }
+        duree += n; CHECK(!o("demo")); CHECK(au_titre()); CHECK_EQ(rang(0), 1000); CHECK_EQ(rang(4), 50); CHECK(muettes());
+    }
+    printf("démonstration : %ld pas en moyenne, %d points au mieux\n", duree / parties, points); CHECK(bouge && tirs); CHECK(points >= 200); CHECK(duree / parties > 250);
+    CHECK_EQ(mot(S("retards")), 0);
+    /* un tir lance une vraie partie, Échap ramène au titre */
+    repart(); pas(20, 0); pas(1, TIR); pas(2, 0); CHECK_EQ(o("demo"), 0); CHECK(en_jeu()); CHECK_EQ(score(), 0); CHECK_EQ(o("vies"), 3); CHECK_EQ(mot(S("page2")), 0); CHECK_EQ(mot(S("page3")), 0);
+    repart(); pas(20, 0); pas(1, ECHAP); CHECK(au_titre());
+    /* depuis le tableau aussi */
+    pas(255, 0); CHECK_EQ(mot(S("page1")), S("p_top")); commence();
 }
 
 /* ---------- choix des touches ---------- */
@@ -386,7 +434,7 @@ static void joueur(void)
 }
 
 /* ---------- cassette et disquette ---------- */
-static bool attend_titre(int n) { while (n--) { images(1, 0); if (n % 25 == 0 && m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin") && au_titre() && compte(4, 160, 195) > 800) return true; } return false; }
+static bool attend_titre(int n) { while (n--) { images(1, 0); if (n % 25 == 0 && m->cpu.pc >= 0xC100 && m->cpu.pc < S("fin") && au_titre() && compte(6, 188, 226) > 300) return true; } return false; }
 static void essaie(void) { images(30, 0); commence(); CHECK_EQ(o("vies"), 3); seul(); pose_ast(0, 0, 0, 60, 200); pose_obus(0, 60, 200); pas(1, 0); CHECK_EQ(score(), 100); CHECK_EQ(rang(0), 1000); }
 static void cassette(void)
 {
@@ -420,7 +468,7 @@ static void disquette(void)
 
 int main(int c, char **v)
 {
-    static const struct { const char *nom; void (*f)(void); } suites[] = {{"formes", formes}, {"regles", regles}, {"chocs", chocs}, {"soucoupe", soucoupe}, {"fin", fin}, {"touches", test_touches},
+    static const struct { const char *nom; void (*f)(void); } suites[] = {{"formes", formes}, {"regles", regles}, {"chocs", chocs}, {"soucoupe", soucoupe}, {"fin", fin}, {"attente", attente}, {"touches", test_touches},
         {"sons", sons}, {"traces", traces}, {"joueur", joueur}, {"cassette", cassette}, {"disquette", disquette}};
     if (c < 3) return 2;
     snprintf(base, sizeof base, "%s", v[2]);

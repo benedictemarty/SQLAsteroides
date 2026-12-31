@@ -29,6 +29,14 @@ VAMIN   EQU 128
 TFIN1   EQU 40                  ; fin de partie : message, puis tableau
 TFIN2   EQU 165
 YHUD    EQU 247
+TTITRE  EQU 250                 ; attente : titre, tableau, démonstration
+TTABLE  EQU 200
+TDEMO   EQU 750
+NLOGO   EQU 13                  ; lettres du logo
+YLOGO   EQU 192
+YBAR    EQU 142                 ; barème du titre
+L_TOP   EQU 6                   ; tableau : score sur trois octets, trois initiales
+L_LIG   EQU 19                  ; octets d'une ligne de sa page
 
 ; un objet : présent, place et vitesse en 256e de point (le poids fort est le point), ce qui est tracé
 A_ACT   EQU 0
@@ -77,12 +85,22 @@ touche  RMB 1
 tk      RMB 5                   ; codes : gauche, droite, poussée, tir, hyperespace
 tk_s    RMB 5
 score   RMB 3
-top     RMB NTOP*3
+top     RMB NTOP*L_TOP
 vies    RMB 1
 vies_v  RMB 1                   ; vies affichées
 fini    RMB 1
 fin_t   RMB 1
 fin_a   RMB 1                   ; touches encore tenues depuis la fin
+demo    RMB 1                   ; non nul : démonstration, muette
+demo_t  RMB 2
+tit_p   RMB 1                   ; attente : 0 titre, 1 tableau ; pas restants ; lettre du logo, sa couleur, dessin du barème
+tit_t   RMB 1
+log_n   RMB 1
+log_c   RMB 1
+bar_n   RMB 1
+sai_n   RMB 1                   ; saisie : initiales restantes, leur place, répétition
+sai_p   RMB 2
+sai_t   RMB 1
 bonus   RMB 1                   ; vaisseau gagné, à annoncer
 vague   RMB 1
 parvag  RMB 1
@@ -141,7 +159,12 @@ var_fin
 
         INCLUDE "../build/depart.inc"
 
-debut
+; la cartouche commence ici et recopie le second morceau, qui suit le premier
+debut   LDX #loin
+deb_l0  LDA CARTE
+        STA ,X+
+        CMPX #loin_fin
+        BNE deb_l0
 ; la cassette et la disquette, qui rangent elles-mêmes le programme, commencent ici
 jeu     ORCC #$50
         CLRA
@@ -156,7 +179,7 @@ jeu_v   CLR ,X+
         LDB #5
         JSR recopie
         LDU #top
-        LDB #NTOP*3
+        LDB #NTOP*L_TOP
         JSR recopie
         LDA #$42
         STA graine
@@ -166,27 +189,24 @@ jeu_v   CLR ,X+
 
 ; ---------- titre ----------
 titre   JSR muet
-        JSR table_vide
-        LDA #$42
-        JSR ast_init
-        JSR ast_vague
-        LDY #page1
-        LDX #p_titre
-        JSR montre
-        LDY #page3
-        LDX #p_nom_j
-        JSR montre
-        LDY #page2
-        LDX #p_jouer
-        JSR montre
+        CLR tit_p
+        JSR ecran
         LDX #air_a
         LDY #voix
         JSR effet
         LDX #air_b
         LDY #voix+3
         JSR effet
-        CLR clign
-        LDA #$FF                ; un tir encore tenu ne compte pas
+        BRA tit_d
+; suite de l'attente, sans l'air : tableau, démonstration, titre
+tit_n   LDA tit_p
+        LBNE demarre
+        INC tit_p
+        BRA tit_e
+titre_c JSR muet
+        CLR tit_p
+tit_e   JSR ecran
+tit_d   LDA #$FF                ; un tir encore tenu ne compte pas
         STA n3
         JSR synchro
 tit_l   JSR lire
@@ -197,13 +217,15 @@ tit_l   JSR lire
         STA n3
         BEQ tit_1
         TSTB
-        BEQ partie
+        LBEQ partie
 tit_1   LDA #C_K
         JSR appuyee
         BEQ tit_2
         JSR reglage
         BRA titre
-tit_2   JSR ast_bouge
+tit_2   DEC tit_t
+        BEQ tit_n
+        JSR ast_bouge
         JSR ast_trace
         INC clign
         LDA clign
@@ -224,15 +246,126 @@ tit_4   LDY #page1
         LDB #2
         JSR soigne
         JSR pouls
-        LDY #page3
-        LDB #4
-        JSR soigne
-        JSR attends
-        JMP tit_l
+        TST tit_p
+        BNE tit_5
+        JSR logo
+        JSR bareme
+tit_5   JSR attends
+        BRA tit_l
+
+; terrain et textes de la page d'attente
+ecran   CLR demo
+        JSR table_vide
+        LDA graine
+        JSR ast_init
+        JSR ast_vague
+        CLR clign
+        TST tit_p
+        BNE ecr_t
+        LDA #TTITRE
+        STA tit_t
+        CLR log_n
+        CLR log_c
+        CLR bar_n
+        LDB #NLOGO
+ecr_g   PSHS B
+        BSR logo
+        JSR bareme
+        JSR pouls
+        PULS B
+        DECB
+        BNE ecr_g
+        LDX #p_titre
+        BRA ecr_m
+ecr_t   LDA #TTABLE
+        STA tit_t
+        JSR tableau
+        LDX #p_top
+ecr_m   LDY #page1
+        JSR montre
+        LDY #page2
+        LDX #p_jouer
+        JMP montre
+
+; une lettre du logo par pas : ombre, puis deux traits côte à côte ; la couleur change à chaque tour et balaie le mot
+logo    LDB log_n
+        ASLB
+        LDX #log_l
+        ABX
+        LDX ,X
+        STX ptr
+        LDA log_n
+        LDB #19
+        MUL
+        ADDB #8
+        STB cx
+        LDA #BLEU
+        JSR encre
+        LDA cx
+        ADDA #2
+        LDB #YLOGO-2
+        JSR trace
+        JSR pouls
+        LDB log_c
+        LDX #log_k
+        LDA B,X
+        JSR encre
+        LDX ptr
+        LDA cx
+        LDB #YLOGO
+        JSR trace
+        LDB log_c               ; attend la fin du trait, garde la couleur
+        LDX #log_k
+        LDA B,X
+        JSR encre
+        LDX ptr
+        LDA cx
+        INCA
+        LDB #YLOGO
+        JSR trace
+        INC log_n
+        LDA log_n
+        CMPA #NLOGO
+        BNE log_r
+        CLR log_n
+        LDA log_c
+        INCA
+        ANDA #3
+        STA log_c
+log_r   RTS
+
+; un dessin du barème par pas
+bareme  LDB bar_n
+        ASLB
+        ASLB
+        LDX #bar_l
+        ABX
+        LDA ,X
+        JSR encre
+        LDA 1,X
+        LDB #YBAR
+        LDX 2,X
+        JSR trace
+        LDA bar_n
+        INCA
+        CMPA #5
+        BNE bar_1
+        CLRA
+bar_1   STA bar_n
+        RTS
 
 ; ---------- partie ----------
-partie  JSR muet
+; la démonstration est une partie muette, jouée par « robot »
+demarre LDX #TDEMO
+        STX demo_t
+        LDA #1
+        BRA par_d
+partie  CLRA
+par_d   PSHS A
+        JSR muet
         JSR table_vide
+        PULS A
+        STA demo
         LDA graine
         JSR ast_init
         JSR ast_vague
@@ -242,6 +375,7 @@ partie  JSR muet
         STA fini
         STA fin_t
         STA fin_a
+        STA sai_n
         STA bonus
         STA vies_v
         STA invinc
@@ -272,7 +406,15 @@ partie  JSR muet
         LDY #page1
         LDX #p_hud
         JSR montre
-        JSR synchro
+        TST demo
+        BEQ par_s
+        LDY #page2
+        LDX #p_demo
+        JSR montre
+        LDY #page3
+        LDX #p_jouer
+        JSR montre
+par_s   JSR synchro
 
 ; première image du pas : les tracés, vaisseau et tirs d'abord, pendant que le faisceau est hors de l'écran ; seconde image : les touches et les règles
 boucle  JSR vai_trace
@@ -298,7 +440,25 @@ bou_a   JSR pouls
         CMPA #1
         BMI bou_a
         JSR lire
-        TST fini
+        TST demo
+        BEQ bou_n
+        LDA touche              ; démonstration : tir pour jouer, Échap pour le titre
+        BITA #K_T
+        BEQ bou_d
+        JMP partie
+bou_d   BITA #K_E
+        BNE bou_t
+        LDX demo_t
+        LEAX -1,X
+        STX demo_t
+        BEQ bou_c
+        LDA fin_t
+        CMPA #TFIN1
+        BLO bou_o
+bou_c   JMP titre_c
+bou_o   JSR robot
+        BRA bou_j
+bou_n   TST fini
         BEQ bou_j
         JSR fin_suite
         TSTA
@@ -306,7 +466,9 @@ bou_a   JSR pouls
         BMI bou_t
         JMP partie
 bou_t   JMP titre
-bou_j   LDA touche
+bou_j   TST fini
+        BNE bou_1
+        LDA touche
         BITA #K_T
         BEQ bou_1
         JSR tire
@@ -334,6 +496,101 @@ bou_4   JSR battement
         JSR fin_debut
         JSR attends
         JMP boucle
+
+; ---------- joueur de la démonstration ----------
+; tourne vers l'objet le plus proche, tire quand il est dans l'axe, pousse de temps en temps ; écrit dans « touche »
+robot   CLR touche
+        LDX #asts
+        LDA #255
+        STA n1
+rob_l   TST A_ACT,X
+        BEQ rob_1
+        BSR rob_v
+rob_1   LEAX A_L,X
+        CMPX #asts+NAST*A_L
+        BNE rob_l
+        LDX #souc
+        TST A_ACT,X
+        BEQ rob_2
+        BSR rob_v
+rob_2   LDX #pousse
+        LDB angle
+        ASLB
+        ABX
+        LDA ,X                  ; produit croisé : de quel côté est la cible
+        LDB n3
+        BSR fois
+        STD fx
+        LDA 1,X
+        LDB n2
+        BSR fois
+        STD fy
+        LDD fx
+        SUBD fy
+        STD fx
+        LDA ,X                  ; produit scalaire : devant ou derrière
+        LDB n2
+        BSR fois
+        STD fy
+        LDA 1,X
+        LDB n3
+        BSR fois
+        ADDD fy
+        BMI rob_d
+        LDD fx
+        CMPD #45
+        BGT rob_g
+        CMPD #-45
+        BLT rob_d
+        LDA pas+1               ; dans l'axe
+        BITA #3
+        BNE rob_p
+        LDA #K_T
+        STA touche
+        BRA rob_p
+rob_g   LDA #K_G
+        STA touche
+        BRA rob_p
+rob_d   LDA #K_D
+        STA touche
+rob_p   LDA pas+1
+        ANDA #127
+        CMPA #7
+        BHS rob_r
+        LDA touche
+        ORA #K_P
+        STA touche
+rob_r   RTS
+; X = objet : plus près que n1 ? retient alors son écart dans n2, n3
+rob_v   LDA A_X,X
+        SUBA vais+A_X
+        STA cx
+        BPL rov_1
+        NEGA
+rov_1   STA ray
+        LDA A_Y,X
+        SUBA vais+A_Y
+        STA cy
+        BPL rov_2
+        NEGA
+rov_2   ADDA ray
+        BCS rob_r
+        CMPA n1
+        BHS rob_r
+        STA n1
+        LDD cx
+        STD n2
+        RTS
+; D = A x B, signés
+fois    STD pos_xy
+        MUL
+        TST pos_xy
+        BPL foi_1
+        SUBA pos_xy+1
+foi_1   TST pos_xy+1
+        BPL foi_2
+        SUBA pos_xy
+foi_2   RTS
 
 ; ---------- vaisseau ----------
 ; au centre, arrêté, invincible le temps des débris et du clignotement
@@ -1273,9 +1530,11 @@ fin_debut TST fini
         STA fin_t
         STA fin_a
         JSR sou_part
+        TST demo
+        BNE fdb_r
         JMP classe
-fdb_1   CMPA #255
-        BEQ fdb_r
+fdb_1   CMPA #255               ; compteur au bout, par une longue saisie : reste à proposer de rejouer
+        BEQ fdb_4
         INCA
         STA fin_t
         CMPA #TFIN1
@@ -1287,9 +1546,20 @@ fdb_2   CMPA #TFIN2
         BNE fdb_3
         LDY #page2
         JSR cache
+        TST sai_n
+        BEQ fdb_t
+        LDX #p_saisie
+        JSR montre
+        LDY #page3
+        LDX #p_init
+        JMP montre
+fdb_t   JSR tableau
+        LDY #page2
         LDX #p_top
         JMP montre
 fdb_3   BLO fdb_r
+fdb_4   TST sai_n
+        BNE fdb_r
         LDX page3
         BNE fdb_r
         TST fin_a
@@ -1312,7 +1582,9 @@ fin_suite LDA fin_t
         CLR fin_a               ; tout est relâché
 fsu_0   CLRA
         RTS
-fsu_1   TSTA
+fsu_1   TST sai_n
+        BNE saisie
+        TSTA
         BEQ fsu_0
         BITA #K_E
         BNE fsu_2
@@ -1321,47 +1593,136 @@ fsu_1   TSTA
 fsu_2   LDA #-1
         RTS
 
-; range le score dans le tableau et prépare sa page ; la ligne gagnée est en jaune
-classe  LDX #top
-        LDY #p_top_l
-        LDB #NTOP
-        STB n1
-        CLR n2                  ; pas encore placé
-cla_l   LDA #CYAN
-        STA 1,Y
-        TST n2
-        BNE cla_2
-        LDD score
+; initiales : gauche et droite changent la lettre, tir la valide ; rend 0
+saisie  BITA #K_T
+        BNE sai_v
+        LDA sai_t
+        BEQ sai_1
+        DEC sai_t
+        BRA sai_0
+sai_1   LDX sai_p
+        LDB #1
+        LDA touche
+        BITA #K_D
+        BNE sai_2
+        BITA #K_G
+        BEQ sai_0
+        LDB #-1
+sai_2   ADDB ,X
+        CMPB #'Z
+        BLS sai_3
+        LDB #'A
+sai_3   CMPB #'A
+        BHS sai_4
+        LDB #'Z
+sai_4   LDA #4
+        STA sai_t
+        BSR sai_e
+sai_0   CLRA
+        RTS
+sai_v   LDX #s_tir
+        JSR bruit
+        LDA #1                  ; relâcher avant la suite
+        STA fin_a
+        DEC sai_n
+        BEQ sai_f
+        LDX sai_p
+        LEAX 1,X
+        STX sai_p
+        LDB #'A
+        BSR sai_e
+        BRA sai_0
+sai_f   LDY #page3
+        JSR cache
+        LDY #page2
+        JSR cache
+        JSR tableau
+        LDX #p_top
+        LDY #page2
+        JSR montre
+        BRA sai_0
+; écrit la lettre B à la place courante, dans le tableau et à l'écran
+sai_e   STB [sai_p]
+        PSHS B
+        LDY #page3
+        JSR cache
+        LDA #3
+        SUBA sai_n
+        LDX #t_init
+        PULS B
+        STB A,X
+        LDX #p_init
+        JMP montre
+
+; range le score dans le tableau et prépare la saisie
+classe  LDX #p_top_l+1          ; aucune ligne en jaune
+        LDA #CYAN
+cla_c   STA ,X
+        LEAX L_LIG,X
+        CMPX #p_top_l+1+NTOP*L_LIG
+        BNE cla_c
+        LDX #top
+        LDU #p_top_l+1
+cla_l   LDD score
         CMPD ,X
         BHI cla_1
         BLO cla_2
         LDA score+2
         CMPA 2,X
-        BLS cla_2
-cla_1   INC n2
-        LDA #JAUNE
-        STA 1,Y
+        BHI cla_1
+cla_2   LEAX L_TOP,X
+        LEAU L_LIG,U
+        CMPX #top+NTOP*L_TOP
+        BNE cla_l
+        RTS
+cla_1   LDA #JAUNE
+        STA ,U
         PSHS X                  ; les suivants descendent
-        LDX #top+NTOP*3-3
+        LDX #top+NTOP*L_TOP-L_TOP
 cla_d   CMPX ,S
         BEQ cla_p
-        LDD -3,X
+        LDD -6,X
         STD ,X
-        LDA -1,X
-        STA 2,X
-        LEAX -3,X
+        LDD -4,X
+        STD 2,X
+        LDD -2,X
+        STD 4,X
+        LEAX -L_TOP,X
         BRA cla_d
 cla_p   PULS X
         LDD score
         STD ,X
         LDA score+2
-        STA 2,X
-cla_2   LEAU 7,Y
-        JSR chiffres
+        LDB #'A
+        STD 2,X
+        LDD #$2020
+        STD 4,X
         LEAX 3,X
-        LEAY 14,Y
+        STX sai_p
+        LDA #3
+        STA sai_n
+        CLR sai_t
+        LDA #'A
+        STA t_init
+        LDD #$2D2D
+        STD t_init+1
+        RTS
+
+; recopie le tableau dans sa page
+tableau LDX #top
+        LDY #p_top_l+7
+        LDA #NTOP
+        STA n1
+tab_1   TFR Y,U
+        JSR chiffres
+        LDD 3,X
+        STD 8,Y
+        LDA 5,X
+        STA 10,Y
+        LEAX L_TOP,X
+        LEAY L_LIG,Y
         DEC n1
-        BNE cla_l
+        BNE tab_1
         RTS
 
 ; ---------- affichage du score, de la vague et des vies ----------
@@ -1807,10 +2168,12 @@ att_p   LDX pas
 ; X = effet, pour la première voie
 bruit   LDY #voix
 ; X = effet, Y = voie
-effet   STX ,Y
+effet   TST demo
+        BNE eff_r
+        STX ,Y
         LDA #1
         STA 2,Y
-        RTS
+eff_r   RTS
 
 muet    LDX #0
         STX voix
@@ -1942,13 +2305,27 @@ tab_l   CLR ,X+
 n_voie  FCB 0
 bits    FCB 1,2,4,8,16,32,64,128
 defaut  FCB 61,62,56,36,63      ; gauche, droite, haut, espace, bas
-        FCB $00,$10,$00,$00,$05,$00,$00,$02,$00,$00,$01,$00,$00,$00,$50
+        FCB $00,$10,$00
+        FCC "SQL"
+        FCB $00,$05,$00
+        FCC "NEO"
+        FCB $00,$02,$00
+        FCC "ORI"
+        FCB $00,$01,$00
+        FCC "CPU"
+        FCB $00,$00,$50
+        FCC "EFP"
 valeurs FDB $0100,$0050,$0020
 derives FCB 1,0,-1,-1
 huit    FCB VSOU,0,VSOU,-VSOU,0,-VSOU,-VSOU,-VSOU,-VSOU,0,-VSOU,VSOU,0,VSOU,VSOU,VSOU
 deb_v   FCB -3,-1,3,2,0,4,3,-1,0,-4,-3,3
 bruits  FDB s_petit,s_moyen,s_gros
 
+        INCLUDE "../build/outils.inc"
+
+; ---------- second morceau, en 4000 : textes et tables ----------
+        ORG $4000
+loin
 ; noms des touches, par code : 0 sans nom, 1 à 6 dans « longs »
 noms    FCB 0,0,0,0,0,0,0,0
         FCB 0,'A,0,'1,0,0,0,0
@@ -1977,18 +2354,47 @@ s_bat2  FCB $03,$50,0,14,2,$05,$8C,0,12,2,0,0,0,0,0
 s_souc  FCB 0,109,0,9,3,0,137,0,9,2,0,0,0,0,0
 s_soup  FCB 0,156,0,9,3,0,109,0,9,2,0,99,0,9,3,0,84,0,9,2,0,0,0,0,0
 
-p_nom_j FCB $33,CYAN,12,168
-        FCC "SQLASTEROIDES",0,0
-p_titre FCB $11,BLANC,29,152
+p_titre FCB $11,BLANC,38,176
         FCC "D'APRES ASTERONEO ET ASTERORIC",0
-        FCB $11,VERT,89,92
-        FCC "K : LES TOUCHES",0
-        FCB $11,VERT,41,60
+        FCB $11,BLANC,20,112
+        FCC "20",0
+        FCB $11,BLANC,70,112
+        FCC "50",0
+        FCB $11,BLANC,117,112
+        FCC "100",0
+        FCB $11,ROSE,167,112
+        FCC "200",0
+        FCB $11,ROSE,214,112
+        FCC "1000",0
+        FCB $11,VERT,50,48
         FCC "FLECHES : TOURNER, POUSSER",0
-        FCB $11,VERT,41,48
-        FCC "ESPACE : TIR   BAS : SAUT",0,0
-p_jouer FCB $11,JAUNE,83,116
+        FCB $11,VERT,53,36
+        FCC "ESPACE : TIR   BAS : SAUT",0
+        FCB $11,VERT,83,18
+        FCC "K : LES TOUCHES",0,0
+p_jouer FCB $11,JAUNE,77,76
         FCC "ESPACE POUR JOUER",0,0
+p_demo  FCB $22,ROSE,50,196
+        FCC "DEMONSTRATION",0,0
+p_saisie FCB $22,ROSE,38,196
+        FCC "BRAVO, PILOTE !",0
+        FCB $11,CYAN,89,170
+        FCC "VOS INITIALES",0
+        FCB $11,VERT,23,76
+        FCC "GAUCHE, DROITE : CHANGER   TIR : OK",0,0
+p_init  FCB $44,JAUNE,92,120
+t_init  FCC "A--",0,0
+bar_l   FCB BLANC,28
+        FDB ast_8
+        FCB BLANC,78
+        FDB ast_4
+        FCB BLANC,126
+        FDB ast_0
+        FCB ROSE,176
+        FDB sou_g
+        FCB ROSE,226
+        FDB sou_p
+log_k   FCB CYAN,BLANC,CYAN,ROSE
 p_hud   FCB $11,VERT,4,YHUD
 h_score FCC "000000",0
         FCB $11,VERT,104,YHUD
@@ -1998,18 +2404,18 @@ h_vague FCC "00",0,0
 z_score FCC "000000"
 p_fini  FCB $22,ROSE,38,160
         FCC "PARTIE TERMINEE",0,0
-p_top   FCB $22,ROSE,32,180
-        FCC "MEILLEURS SCORES",0,0
-p_top_l FCB $11,CYAN,101,156
-        FCC "1  000000",0
-        FCB $11,CYAN,101,142
-        FCC "2  000000",0
-        FCB $11,CYAN,101,128
-        FCC "3  000000",0
-        FCB $11,CYAN,101,114
-        FCC "4  000000",0
-        FCB $11,CYAN,101,100
-        FCC "5  000000",0,0
+p_top   FCB $22,ROSE,56,192
+        FCC "HALL OF FAME",0
+p_top_l FCB $11,CYAN,86,162
+        FCC "1  000000  ---",0
+        FCB $11,CYAN,86,147
+        FCC "2  000000  ---",0
+        FCB $11,CYAN,86,132
+        FCC "3  000000  ---",0
+        FCB $11,CYAN,86,117
+        FCC "4  000000  ---",0
+        FCB $11,CYAN,86,102
+        FCC "5  000000  ---",0,0
 p_encore FCB $11,JAUNE,80,70
         FCC "ESPACE : REJOUER",0
         FCB $11,JAUNE,83,56
@@ -2036,4 +2442,4 @@ p_nom   FCC "      ",0
 p_fleche FCB $11,JAUNE,48,180
         FCC ">",0,0
         INCLUDE "../build/formes.inc"
-        INCLUDE "../build/outils.inc"
+loin_fin

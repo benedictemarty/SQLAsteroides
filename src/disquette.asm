@@ -14,3 +14,6 @@ dsq_l   LDD ,X++
 copie
         INCLUDE "../build/programme.fcb"
 copie_f
+; textes et tables se chargent directement à leur place
+        ORG $4000
+        INCLUDE "../build/donnees.fcb"

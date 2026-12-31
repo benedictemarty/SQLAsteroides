@@ -6,4 +6,4 @@
 
 **Décision.** Réécrire le jeu en assembleur 6809, règle par règle, et reprendre les données (formes, angles) par un traducteur plutôt qu'à la main.
 
-**Conséquences.** Le jeu tient en 7 Ko et la cadence de 25 pas par seconde. Les corrections d'AsteroNeo ne se reprennent pas automatiquement : les tests comparent formes et physique à l'original.
+**Conséquences.** Le jeu tient en 9 Ko et la cadence de 25 pas par seconde. Les corrections d'AsteroNeo ne se reprennent pas automatiquement : les tests comparent formes et physique à l'original.

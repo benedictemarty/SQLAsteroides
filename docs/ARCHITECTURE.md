@@ -2,11 +2,11 @@
 
 | Fichier | Contenu |
 |---|---|
-| `src/asteroides.asm` | le jeu, en un seul morceau en C100 |
+| `src/asteroides.asm` | le jeu : programme en C100, textes et tables en 4000 |
 | `src/disquette.asm` | le même programme en fichier de disquette, `SQLASTER.CMD` |
 | `tools/formes.py` | traduit les tables d'AsteroNeo (`donnees/`) et l'air du titre |
 | `tools/vues.sh` | copies d'écran dans `build/vues` |
-| `tests/test_asteroides.c` | onze suites, sur la machine entière |
+| `tests/test_asteroides.c` | douze suites, sur la machine entière |
 
 `reference/asteroneo` est un clone de l'original, pour lecture : ni suivi par git, ni utilisé par la construction.
 
@@ -20,6 +20,7 @@
 | 30 pas par seconde | 25 : durées réduites d'autant, vitesses par pas gardées |
 | générateur de sons à files de notes | AY-3-8910, trois voies, effets en tables |
 | score binaire sur 16 bits, cinq chiffres | décimal, six chiffres |
+| un titre, un jingle ; tableau en fin de partie, sans noms | logo et barème, tableau à initiales, démonstration |
 | messages en anglais, monochrome | en français, un peu de couleur |
 
 Autres différences voulues :
@@ -42,18 +43,27 @@ Effacer un objet troue ceux qu'il croise. Les objets sont retracés à chaque pa
 
 Deux images de 17 472 cycles. Première : les tracés, vaisseau et tirs d'abord, pendant le retour du faisceau. Seconde : touches et règles. `pouls`, appelé tout au long du pas, guette le début de chaque retour : il compte les images et fait avancer les sons. Il faut l'appeler au moins tous les 3 000 cycles.
 
-Mesuré dans l'émulateur avec un joueur automatique : aucun pas en retard sur 5 454, ni dans le pire cas essayé (six gros astéroïdes, soucoupe, cinq tirs, débris). Le vaisseau manque à l'écran dans 32 images sur 7 661.
+Mesuré dans l'émulateur avec un joueur automatique : aucun pas en retard sur 5 766, ni dans le pire cas essayé (six gros astéroïdes, soucoupe, cinq tirs, débris). Le vaisseau manque à l'écran dans 41 images sur 6 809.
+
+## Attente et démonstration
+
+`titre`, `tit_n` et `titre_c` enchaînent dix secondes de titre, huit de tableau et trente de démonstration. L'air ne se joue qu'au premier titre. Le logo se retrace lettre par lettre, une par pas, et change de couleur à chaque tour.
+
+La démonstration est une vraie partie : `demo` coupe les sons, laisse le tableau intact, et `robot` remplace les touches. Il vise l'objet le plus proche : le produit croisé donne le côté, le produit scalaire dit s'il est devant.
 
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-0166 | variables, mises à zéro au lancement |
+| 0000-0181 | variables, mises à zéro au lancement |
 | sous BF00 | la pile |
-| C100-DCE6 environ | programme et données ; un peu moins de 800 octets libres avant DFFF |
+| 4000-4E1E | textes, formes, sons ; 28 Ko libres jusqu'à BDFF |
+| C100-D3F0 environ | programme ; 3 Ko libres avant DFFF |
+
+Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette et la disquette les rangent elles-mêmes.
 
 Les scores affichés, les noms de touches et la couleur des lignes du tableau s'écrivent dans les pages de texte du programme, en mémoire vive.
 
 ## Tests
 
-`formes` (sommets comparés aux tables d'AsteroNeo), `regles` (physique comparée au calcul de l'original, tirs, vagues, hyperespace, manette), `chocs`, `soucoupe`, `fin` (tableau des scores), `touches`, `sons`, `traces` (aucun point oublié après 4 000 pas au hasard), `joueur` (cadence), `cassette`, `disquette` (moniteurs libre et d'origine, SQDOS).
+`formes` (sommets comparés aux tables d'AsteroNeo), `regles` (physique comparée au calcul de l'original, tirs, vagues, hyperespace, manette), `chocs`, `soucoupe`, `fin` (tableau et initiales), `attente` (titre, tableau, démonstration), `touches`, `sons`, `traces` (aucun point oublié après 4 000 pas au hasard), `joueur` (cadence), `cassette`, `disquette` (moniteurs libre et d'origine, SQDOS).
