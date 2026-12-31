@@ -4,7 +4,7 @@
 
 ![Titre, tableau des scores, démonstration et saisie des initiales](docs/ecrans.png)
 
-**Version 0.2.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
+**Version 0.3.0.** Essayé dans l'émulateur Phosquale, **jamais sur un vrai Squale**.
 
 ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 
@@ -16,11 +16,13 @@ Il faut `gcc`, `make`, `python3` et le dossier [Phosquale](https://github.com/be
 make                # build/asteroides.rom (cartouche), .wav (cassette) et .imd (disquette)
 make run            # par la cartouche
 make run-cassette   # par la cassette
-make run-disquette  # par la disquette, qui démarre seule
+make run-disquette  # par la disquette, qui garde scores et touches
 make -j8 tests
 ```
 
-Depuis SQDOS : copier `SQLASTER.CMD` sur la disquette du système, puis taper `SQLASTER`.
+`make run-disquette` joue avec `disquettes/sqlaster.imd`. Elle est refaite quand le jeu change, en reprenant ce qu'elle garde. L'émulateur l'enregistre quand on le quitte.
+
+La disquette démarre seule. Depuis SQDOS : copier `SQLASTER.CMD` et `SQLASTER.DAT` sur la disquette du système, puis taper `SQLASTER`.
 
 ## Jouer
 
@@ -31,11 +33,12 @@ Depuis SQDOS : copier `SQLASTER.CMD` sur la disquette du système, puis taper `S
 | Espace | bouton | tirer ; jouer, rejouer |
 | ↓ | arrière | hyperespace : saut au hasard, mortel une fois sur quatre |
 | K, au titre | | choisir les cinq touches (Échap : ne rien changer) |
-| Échap, après la partie | | revenir au titre |
+| P | | pause, puis reprendre |
+| Échap | | en jeu : pause, puis abandonner (le score compte) ; après la partie : revenir au titre |
 
 Gros astéroïde : 20 points ; moyen : 50 ; petit : 100 ; grande soucoupe : 200 ; petite : 1 000. Un vaisseau de plus tous les 10 000 points. Sans jouer, l'attente enchaîne le titre, le « Hall of Fame » et une démonstration muette, en boucle ; espace lance une partie à tout moment. Un des cinq meilleurs scores ? Gauche et droite choisissent vos trois initiales, tir les valide.
 
-Les touches choisies et le tableau sont perdus à l'extinction, comme dans AsteroNeo.
+Lancé de la disquette, le jeu y garde le tableau et les touches choisies. Par cartouche ou cassette, ils sont perdus à l'extinction. « NON GARDE SUR LA DISQUETTE » veut dire : disquette protégée, absente, ou sans `SQLASTER.DAT` ; le jeu continue. Avec le moniteur d'origine et le lecteur vide, il attend sur « SAUVEGARDE » qu'on remette la disquette.
 
 ## Documentation
 

@@ -6,7 +6,7 @@
 | `src/disquette.asm` | le même programme en fichier de disquette, `SQLASTER.CMD` |
 | `tools/formes.py` | traduit les tables d'AsteroNeo (`donnees/`) et l'air du titre |
 | `tools/vues.sh` | copies d'écran dans `build/vues` |
-| `tests/test_asteroides.c` | douze suites, sur la machine entière |
+| `tests/test_asteroides.c` | quinze suites, sur la machine entière |
 
 `reference/asteroneo` est un clone de l'original, pour lecture : ni suivi par git, ni utilisé par la construction.
 
@@ -28,6 +28,8 @@ Autres différences voulues :
 - une partie commence sur un terrain neuf, différent à chaque fois, et non avec les astéroïdes du titre ; l'appui qui la lance ne tire pas ;
 - mourir dans l'hyperespace montre des débris ;
 - Échap ramène au titre, il n'y a pas de système à qui rendre la main ;
+- pause et abandon, que l'original n'a pas ; P et Échap ne peuvent pas servir à une action ;
+- tableau et touches gardés sur la disquette ;
 - la petite soucoupe vise par le plus court chemin, à travers les bords ;
 - l'éclat d'un astéroïde dure deux pas à l'écran, mais disparaît si un autre éclate en même temps, comme dans l'original.
 
@@ -51,14 +53,27 @@ Mesuré dans l'émulateur avec un joueur automatique : aucun pas en retard sur 5
 
 La démonstration est une vraie partie : `demo` coupe les sons, laisse le tableau intact, et `robot` remplace les touches. Il vise l'objet le plus proche : le produit croisé donne le côté, le produit scalaire dit s'il est devant.
 
+## Pause
+
+`pause` arrête la boucle ; `fige` retient les sons, que `pouls` ferait avancer. L'abandon met `fini` : la suite est celle d'une partie perdue.
+
+## Sauvegarde
+
+`SQLASTER.DAT` est un fichier FLEX d'un secteur, au même format que celui de SQ GALAGA : lien et numéro (4 octets), marque `SQAST01 `, le tableau (30 octets) et les touches (5), qui se suivent en mémoire, puis une somme. `charge` le lit au lancement ; `sauve` l'écrit après les initiales ou le choix des touches, puis le relit. Seule l'entrée `jeu_d` met `surdisk` : par cartouche ou cassette, la disquette n'est jamais touchée.
+
+- Le fichier est cherché par son nom avant chaque écriture, et sa marque vérifiée : une autre disquette ne peut pas être abîmée.
+- Un secteur illisible ou une somme fausse sont ignorés au lancement ; la sauvegarde suivante récrit.
+- Tout passe par le moniteur (SWI 11, 14, 15, 16), libre ou d'origine.
+
 ## Mémoire
 
 | Adresses | Contenu |
 |---|---|
-| 0000-0181 | variables, mises à zéro au lancement |
+| 0000-0186 | variables, mises à zéro au lancement |
+| 0400-05FF | disquette : secteur du répertoire, secteur des scores |
 | sous BF00 | la pile |
-| 4000-4E1E | textes, formes, sons ; 28 Ko libres jusqu'à BDFF |
-| C100-D3F0 environ | programme ; 3 Ko libres avant DFFF |
+| 4000-4E9E | textes, formes, sons ; 28 Ko libres jusqu'à BDFF |
+| C100-D58B | programme ; 2,6 Ko libres avant DFFF |
 
 Sur cartouche, les deux morceaux se suivent : `depart.inc` copie le premier, `debut` le second. La cassette et la disquette les rangent elles-mêmes.
 
@@ -66,4 +81,4 @@ Les scores affichés, les noms de touches et la couleur des lignes du tableau s'
 
 ## Tests
 
-`formes` (sommets comparés aux tables d'AsteroNeo), `regles` (physique comparée au calcul de l'original, tirs, vagues, hyperespace, manette), `chocs`, `soucoupe`, `fin` (tableau et initiales), `attente` (titre, tableau, démonstration), `touches`, `sons`, `traces` (aucun point oublié après 4 000 pas au hasard), `joueur` (cadence), `cassette`, `disquette` (moniteurs libre et d'origine, SQDOS).
+`formes` (sommets comparés aux tables d'AsteroNeo), `regles` (physique comparée au calcul de l'original, tirs, vagues, hyperespace, manette), `chocs`, `soucoupe`, `fin` (tableau et initiales), `attente` (titre, tableau, démonstration), `touches`, `sons`, `traces` (aucun point oublié après 4 000 pas au hasard), `joueur` (cadence), `pause`, `cassette`, `disquette` et `origine` (sauvegarde et pannes, avec chaque moniteur), `sqdos`.

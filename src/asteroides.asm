@@ -29,13 +29,13 @@ VAMIN   EQU 128
 TFIN1   EQU 40                  ; fin de partie : message, puis tableau
 TFIN2   EQU 165
 YHUD    EQU 247
+L_TOP   EQU 6                   ; tableau : score sur trois octets, trois initiales
 TTITRE  EQU 250                 ; attente : titre, tableau, démonstration
 TTABLE  EQU 200
 TDEMO   EQU 750
 NLOGO   EQU 13                  ; lettres du logo
 YLOGO   EQU 192
 YBAR    EQU 142                 ; barème du titre
-L_TOP   EQU 6                   ; tableau : score sur trois octets, trois initiales
 L_LIG   EQU 19                  ; octets d'une ligne de sa page
 
 ; un objet : présent, place et vitesse en 256e de point (le poids fort est le point), ce qui est tracé
@@ -69,8 +69,13 @@ K_P     EQU 4
 K_T     EQU 8
 K_H     EQU 16
 K_E     EQU 32
+K_U     EQU 64                  ; pause
 C_ECHAP EQU 10                  ; codes de touches : 8 x ligne + colonne
 C_K     EQU 45
+C_P     EQU 48
+DREP    EQU $0400               ; disquette : secteur du répertoire, secteur des scores
+DSEC    EQU $0500
+LGARDE  EQU NTOP*L_TOP+5        ; octets gardés : tableau et touches
 
 ; ---------- variables ----------
         ORG 0
@@ -82,10 +87,14 @@ pas     RMB 2
 hasard  RMB 1
 graine  RMB 1
 touche  RMB 1
-tk      RMB 5                   ; codes : gauche, droite, poussée, tir, hyperespace
 tk_s    RMB 5
 score   RMB 3
-top     RMB NTOP*L_TOP
+top     RMB NTOP*L_TOP          ; « top » et « tk » se suivent : ils se gardent ensemble
+tk      RMB 5                   ; codes : gauche, droite, poussée, tir, hyperespace
+surdisk RMB 1                   ; non nul : lancé d'une disquette, scores et touches s'y gardent
+rate    RMB 1                   ; non nul : la dernière sauvegarde a échoué
+dis_ps  RMB 2                   ; piste et secteur du fichier
+fige    RMB 1                   ; pause : les sons n'avancent plus
 vies    RMB 1
 vies_v  RMB 1                   ; vies affichées
 fini    RMB 1
@@ -165,8 +174,12 @@ deb_l0  LDA CARTE
         STA ,X+
         CMPX #loin_fin
         BNE deb_l0
-; la cassette et la disquette, qui rangent elles-mêmes le programme, commencent ici
-jeu     ORCC #$50
+; la cassette, qui range elle-même le programme, commence ici
+jeu     CLRB
+        BRA jeu_0
+; et la disquette ici
+jeu_d   LDB #1
+jeu_0   ORCC #$50
         CLRA
         TFR A,DP
         LDS #$BF00
@@ -174,13 +187,12 @@ jeu     ORCC #$50
 jeu_v   CLR ,X+
         CMPX #var_fin
         BNE jeu_v
-        LDX #defaut             ; touches, puis tableau
-        LDU #tk
-        LDB #5
-        JSR recopie
+        STB surdisk
+        LDX #defaut             ; tableau et touches
         LDU #top
-        LDB #NTOP*L_TOP
+        LDB #LGARDE
         JSR recopie
+        JSR charge
         LDA #$42
         STA graine
         JSR prepare
@@ -459,13 +471,18 @@ bou_c   JMP titre_c
 bou_o   JSR robot
         BRA bou_j
 bou_n   TST fini
-        BEQ bou_j
+        BEQ bou_p
         JSR fin_suite
         TSTA
         BEQ bou_1
         BMI bou_t
         JMP partie
 bou_t   JMP titre
+bou_p   LDA touche
+        BITA #K_U+K_E
+        BEQ bou_j
+        JSR pause
+        CLR touche
 bou_j   TST fini
         BNE bou_1
         LDA touche
@@ -496,6 +513,191 @@ bou_4   JSR battement
         JSR fin_debut
         JSR attends
         JMP boucle
+
+; ---------- pause ----------
+; P reprend ; Échap abandonne : la partie finit, le score compte
+pause   INC fige
+        JSR silence
+        LDY #page2
+        LDX #p_pause
+        JSR montre
+        BSR pau_r
+pau_l   JSR attends
+        JSR lire
+        LDA touche
+        ANDA #K_U+K_E
+        BEQ pau_l
+        PSHS A
+        BSR pau_r
+        LDY #page2
+        JSR cache
+        CLR fige
+        LDA #7
+        LDB melange
+        JSR son
+        PULS A
+        BITA #K_E
+        BEQ pau_f
+        INC fini
+        CLR vies
+pau_f   JMP synchro
+pau_r   JSR attends             ; attend que les deux touches soient relâchées
+        JSR lire
+        LDA touche
+        ANDA #K_U+K_E
+        BNE pau_r
+        RTS
+
+; ---------- scores et touches sur disquette ----------
+; SQLASTER.DAT tient en un secteur : lien et numéro (4 octets), dis_sig, le tableau et les touches, une somme.
+; Appels du moniteur, A = piste, B = secteur, X = mémoire : SWI 14 lit, 15 écrit, 16 relit ; 11 change de densité. BEQ ensuite : réussi.
+
+; au lancement : ce que la disquette garde, si c'est bon
+charge  TST surdisk
+        BEQ cha_r
+        JSR dis_ou
+        BNE cha_r
+        JSR dis_lit
+        BNE cha_r
+        JSR dis_bon
+        BNE cha_r
+        JSR somme
+        CMPA ,X
+        BNE cha_r
+        LDX #DSEC+12
+        LDU #top
+        LDB #LGARDE
+        JMP recopie
+cha_r   RTS
+
+; après les initiales, ou le choix des touches. Le fichier est cherché à chaque fois : la disquette a pu changer
+sauve   TST surdisk
+        BEQ cha_r
+        PSHS X,Y,U
+        JSR muet
+        CLR rate
+        CLRA
+        LDX #p_sauve
+        JSR ecrit
+        JSR attente
+        JSR dis_ou
+        BNE sau_e
+        JSR dis_lit
+        BNE sau_n               ; secteur abîmé, par une coupure par exemple : récrit
+        BSR dis_bon
+        BNE sau_e               ; le fichier d'un autre programme : on n'y touche pas
+sau_n   LDX #DSEC
+        LDD #0
+sau_z   STD ,X++
+        CMPX #DSEC+256
+        BNE sau_z
+        INC DSEC+3
+        LDX #dis_sig
+        LDU #DSEC+4
+        LDB #8
+        JSR recopie
+        LDX #top
+        LDB #LGARDE
+        JSR recopie
+        BSR somme
+        STA ,X
+        LDD dis_ps
+        LDX #DSEC
+        SWI
+        FCB $15
+        BNE sau_e
+        SWI
+        FCB $16
+        BEQ sau_f
+sau_e   INC rate
+        LDX #p_rate
+        CLRA
+        JSR ecrit
+        LDB #120
+sau_t   JSR trame
+        DECB
+        BNE sau_t
+        LDA #NOIR
+        LDX #p_rate
+        JSR ecrit
+sau_f   LDA #NOIR
+        LDX #p_sauve
+        JSR ecrit
+        LDA #$0B                ; écran cyclique, si le moniteur y a touché
+        STA CTRL1
+        JSR synchro
+        PULS X,Y,U,PC
+
+; A = somme de ce que DSEC garde, X = l'octet qui la suit ; jamais juste sur un secteur de zéros
+somme   LDX #DSEC+12
+        LDA #$A5
+som_l   ADDA ,X+
+        CMPX #DSEC+12+LGARDE
+        BNE som_l
+        RTS
+; BEQ ensuite : DSEC porte bien la marque du jeu
+dis_bon LDX #DSEC+4
+        LDU #dis_sig
+bon_l   LDA ,U+
+        CMPA ,X+
+        BNE bon_r
+        CMPX #DSEC+12
+        BNE bon_l
+bon_r   RTS
+; lit DSEC, dans une densité puis dans l'autre ; après deux échecs, la densité est celle d'avant
+dis_lit BSR lit_1
+        BEQ bon_r
+        BSR densite
+        BSR lit_1
+        BEQ bon_r
+        BSR densite
+        LDA #1
+        RTS
+lit_1   LDD dis_ps
+        LDX #DSEC
+        SWI
+        FCB $14
+        RTS
+densite CLRA
+        CLRB
+        SWI
+        FCB $11
+        RTS
+; cherche SQLASTER.DAT au répertoire ; BEQ ensuite : trouvé, dis_ps = sa place
+dis_ou  LDD #5                  ; piste 0, secteur 5
+        LDY #64                 ; secteurs au plus : un répertoire abîmé peut boucler
+ou_s    LDX #DREP
+        SWI
+        FCB $14
+        BNE ou_r
+        LDX #DREP+16
+ou_f    LDA ,X
+        BEQ ou_n
+        PSHS X
+        LDU #dis_nom
+ou_c    LDA ,U+
+        CMPA ,X+
+        BNE ou_a
+        CMPU #dis_nom+11
+        BNE ou_c
+        PULS X
+        LDD 17,X
+        CMPD #1                 ; un seul secteur, sinon ce n'est pas le nôtre
+        BNE ou_r
+        LDD 13,X
+        STD dis_ps
+        CLRA
+ou_r    RTS
+ou_a    PULS X
+        LEAX 24,X
+        CMPX #DREP+256
+        BNE ou_f
+        LEAY -1,Y
+        BEQ ou_n
+        LDD DREP
+        BNE ou_s
+ou_n    LDA #1
+        RTS
 
 ; ---------- joueur de la démonstration ----------
 ; tourne vers l'objet le plus proche, tire quand il est dans l'axe, pousse de temps en temps ; écrit dans « touche »
@@ -1636,6 +1838,7 @@ sai_f   LDY #page3
         JSR cache
         LDY #page2
         JSR cache
+        JSR sauve
         JSR tableau
         LDX #p_top
         LDY #page2
@@ -1998,7 +2201,8 @@ reg_e   LEAX 1,X
         INC n1
         LDA n1
         CMPA #5
-        BNE reg_l
+        LBNE reg_l
+        JSR sauve
         BRA relache
 reg_x   LDX #tk_s
         LDU #tk
@@ -2097,7 +2301,11 @@ lir_1   LEAU 1,U
         BSR appuyee
         BEQ lir_2
         ORB #K_E
-lir_2   LDA #14                 ; manette 1
+lir_2   LDA #C_P
+        JSR appuyee
+        BEQ lir_8
+        ORB #K_U
+lir_8   LDA #14                 ; manette 1
         STA AYREG
         LDA AYVAL
         COMA
@@ -2130,6 +2338,8 @@ pouls   PSHS D
         TSTA
         BEQ pou_r
         INC images
+        TST fige
+        BNE pou_r
         PSHS X,Y,U
         JSR sons
         PULS X,Y,U
@@ -2304,8 +2514,7 @@ tab_l   CLR ,X+
 ; ---------- données ----------
 n_voie  FCB 0
 bits    FCB 1,2,4,8,16,32,64,128
-defaut  FCB 61,62,56,36,63      ; gauche, droite, haut, espace, bas
-        FCB $00,$10,$00
+defaut  FCB $00,$10,$00
         FCC "SQL"
         FCB $00,$05,$00
         FCC "NEO"
@@ -2315,6 +2524,7 @@ defaut  FCB 61,62,56,36,63      ; gauche, droite, haut, espace, bas
         FCC "CPU"
         FCB $00,$00,$50
         FCC "EFP"
+        FCB 61,62,56,36,63      ; gauche, droite, haut, espace, bas
 valeurs FDB $0100,$0050,$0020
 derives FCB 1,0,-1,-1
 huit    FCB VSOU,0,VSOU,-VSOU,0,-VSOU,-VSOU,-VSOU,-VSOU,0,-VSOU,VSOU,0,VSOU,VSOU,VSOU
@@ -2326,14 +2536,14 @@ bruits  FDB s_petit,s_moyen,s_gros
 ; ---------- second morceau, en 4000 : textes et tables ----------
         ORG $4000
 loin
-; noms des touches, par code : 0 sans nom, 1 à 6 dans « longs »
+; noms des touches, par code : 0 sans nom ou réservée (P, Échap), 1 à 6 dans « longs »
 noms    FCB 0,0,0,0,0,0,0,0
         FCB 0,'A,0,'1,0,0,0,0
         FCB 'E,'Z,'3,'2,'X,'S,'Q,'W
         FCB 'T,'R,'5,'4,'V,'F,'D,'C
         FCB 'Y,'U,'6,'7,1,'H,'G,'B
         FCB 'I,'O,'9,'8,$2C,'K,'J,'N
-        FCB 'P,0,'0,$3A,$2E,'L,'M,$2F
+        FCB 0,0,'0,$3A,$2E,'L,'M,$2F
         FCB 4,$3B,6,$2D,0,2,3,5
 longs   FCC "ESPACE"
         FCC "GAUCHE"
@@ -2370,10 +2580,20 @@ p_titre FCB $11,BLANC,38,176
         FCC "FLECHES : TOURNER, POUSSER",0
         FCB $11,VERT,53,36
         FCC "ESPACE : TIR   BAS : SAUT",0
-        FCB $11,VERT,83,18
-        FCC "K : LES TOUCHES",0,0
+        FCB $11,VERT,47,18
+        FCC "K : LES TOUCHES   P : PAUSE",0,0
 p_jouer FCB $11,JAUNE,77,76
         FCC "ESPACE POUR JOUER",0,0
+p_pause FCB $22,JAUNE,98,176
+        FCC "PAUSE",0
+        FCB $11,JAUNE,29,150
+        FCC "P : REPRENDRE  ECHAP : ABANDONNER",0,0
+p_sauve FCB $11,VERT,98,30
+        FCC "SAUVEGARDE",0,0
+p_rate  FCB $11,ROUGE,53,16
+        FCC "NON GARDE SUR LA DISQUETTE",0,0
+dis_nom FCC "SQLASTERDAT"
+dis_sig FCC "SQAST01 "
 p_demo  FCB $22,ROSE,50,196
         FCC "DEMONSTRATION",0,0
 p_saisie FCB $22,ROSE,38,196

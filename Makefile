@@ -10,7 +10,7 @@ B := build
 COEUR := systeme machine bootrom cpu/m6809 video/ef9365 audio/ay8910 io/pia6821 io/keyboard io/acia6850 storage/tape storage/disk storage/state io/net io/modem io/wifi io/picowifi/pont io/picowifi/at_modem io/printer io/png io/wd1770 debug/disasm debug/debug config ui/menu
 COEURO := $(COEUR:%=$(B)/phosquale/%.o) $(B)/phosquale/moniteur.o $(B)/phosquale/charset.o
 LIBS := $(B)/depart.inc $(B)/outils.inc $(B)/formes.inc
-SUITES := formes regles chocs soucoupe fin attente touches sons traces joueur cassette disquette
+SUITES := formes regles chocs soucoupe fin attente pause touches sons traces joueur cassette disquette origine sqdos
 
 .PHONY: all run run-cassette run-disquette tests $(SUITES:%=test_%)
 all: $(B)/asteroides.rom $(B)/asteroides.wav $(B)/asteroides.imd
@@ -44,20 +44,29 @@ $(B)/asteroides.wav: $(B)/asteroides.rom $(B)/cassette
 $(B)/amorce.bin: $(PHOSQUALE)/dos/amorce.asm $(PHOSQUALE)/dos/equ.inc $(B)/asmram
 	$(B)/asmram $< $@ -r C100 C1FF -z amorce C100 C1FF
 $(B)/SQLASTER.CMD: src/disquette.asm $(B)/asteroides.rom
-	awk '$$1 == "jeu" { print "lance EQU $$" $$2 }' $(B)/asteroides.sym > $(B)/disquette.equ
+	awk '$$1 == "jeu_d" { print "lance EQU $$" $$2 }' $(B)/asteroides.sym > $(B)/disquette.equ
 	for n in programme donnees; do od -An -v -tx1 $(B)/$$n.bin | sed 's/ \(..\)/,$$\1/g; s/^,/        FCB /' > $(B)/$$n.fcb; done
 	$(B)/asmram $< $@ -l 1000 -z programme 1000 3FFF -z données 4000 BDFF
-$(B)/asteroides.imd: $(B)/SQLASTER.CMD $(B)/amorce.bin $(B)/disque
-	$(B)/disque creer $@ -n SQLASTER -v 1 -s
-	$(B)/disque ajouter $@ -b $(B)/SQLASTER.CMD SQLASTER.CMD
-	$(B)/disque amorce $@ $(B)/amorce.bin SQLASTER.CMD
-	$(B)/disque controler $@
+$(B)/vierge.dat:
+	@mkdir -p $(B)
+	{ printf 'SQAST01 '; head -c 244 /dev/zero; } > $@
+disquette = $(B)/disque creer $(1) -n SQLASTER -v 1 -s && $(B)/disque ajouter $(1) -b $(B)/SQLASTER.CMD SQLASTER.CMD && \
+	$(B)/disque ajouter $(1) -b $(2) SQLASTER.DAT && $(B)/disque amorce $(1) $(B)/amorce.bin SQLASTER.CMD && $(B)/disque controler $(1)
+$(B)/asteroides.imd: $(B)/SQLASTER.CMD $(B)/vierge.dat $(B)/amorce.bin $(B)/disque
+	$(call disquette,$@,$(B)/vierge.dat)
+# la disquette du joueur : refaite quand le jeu change, en reprenant ses scores et ses touches
+disquettes/sqlaster.imd: $(B)/asteroides.imd
+	@mkdir -p disquettes
+	cp $(B)/vierge.dat $(B)/scores.dat
+	if [ -f $@ ]; then $(B)/disque extraire $@ SQLASTER.DAT $(B)/scores.dat; fi
+	$(call disquette,$(B)/nouvelle.imd,$(B)/scores.dat)
+	mv $(B)/nouvelle.imd $@
 
 run: $(B)/asteroides.rom
 	$(PHOSQUALE)/phosquale --rom libre -c $< $(ARGS)
 run-cassette: $(B)/asteroides.wav
 	$(PHOSQUALE)/phosquale --rom libre -t $< --turbo-tape --type-keys e $(ARGS)
-run-disquette: $(B)/asteroides.imd
+run-disquette: disquettes/sqlaster.imd
 	$(PHOSQUALE)/phosquale --rom libre --disk $< $(ARGS)
 
 $(PHOSQUALE)/build/moniteur.c $(PHOSQUALE)/build/charset.c:

@@ -51,7 +51,7 @@ static void pas(int n, int t)
 {
     touches(t);
     while (n--) {
-        int p = mot(S("pas")); long garde = 40L * FRAME_CYCLES;
+        int p = mot(S("pas")); long garde = 600L * FRAME_CYCLES;
         while (mot(S("pas")) == p && garde > 0) garde -= squale_step(m);
         while ((m->cpu.pc < S("att_l") || m->cpu.pc >= S("att_p")) && garde > 0) garde -= squale_step(m);
         m->audio_len = 0; m->frame_pos %= FRAME_CYCLES;       /* squale_frame compte à partir de là */
@@ -289,6 +289,7 @@ static void fin(void)
 }
 
 /* ---------- attente : titre, tableau, démonstration, et retour ---------- */
+static int vol(int v) { return m->ay.reg[8 + v] & 15; }
 static int muettes(void) { return !((m->ay.reg[8] | m->ay.reg[9] | m->ay.reg[10]) & 15); }
 static void attente(void)
 {
@@ -317,6 +318,25 @@ static void attente(void)
     pas(255, 0); CHECK_EQ(mot(S("page1")), S("p_top")); commence();
 }
 
+/* ---------- pause et abandon ---------- */
+static void tape(int code) { tenue = code; pas(2, 0); tenue = -1; key_set(m, code & 7, code >> 3, false); pas(3, 0); }
+static void test_pause(void)
+{
+    static uint8_t avant[0x300];
+    allume(); commence(); met("bat_t", 0); pas(1, 0); garde();
+    for (int k = 0; k < 2; k++) {                            /* P, puis Échap, mettent en pause : rien ne bouge, rien ne sonne */
+        repart(); met("sou_t", 0); pas(3, 0); tape(k ? 10 : 48); CHECK_EQ(o("fige"), 1); CHECK_EQ(mot(S("page2")), S("p_pause")); copie("pause");
+        memcpy(avant, vais(), S("var_fin") - S("vais")); pas(60, GAUCHE | TIR | POUSSE | SAUT); CHECK(!memcmp(avant, vais(), S("var_fin") - S("vais"))); CHECK(muettes());
+        tape(48); CHECK_EQ(o("fige"), 0); CHECK_EQ(mot(S("page2")), 0); CHECK(memcmp(avant, vais(), S("var_fin") - S("vais"))); CHECK_EQ(o("fini"), 0); CHECK_EQ(o("vies"), 3); pas(6, 0); CHECK_EQ(compte(1, 140, 200), 0);
+        CHECK(vol(2) > 0);                                   /* la soucoupe reprend */
+    }
+    /* abandon : la partie finit, le score compte */
+    repart(); seul(); score_a(0, 0x40, 0); tape(48); tape(10); CHECK_EQ(o("fini"), 1); CHECK_EQ(o("vies"), 0); CHECK_EQ(rang(0), 4000); signe("ZZZ"); pas(5, 0); pas(2, ECHAP); CHECK(au_titre());
+    /* pas de pause en démonstration ni après la fin */
+    for (int i = 0; i < 600 && !o("demo"); i++) pas(1, 0);
+    CHECK(o("demo")); tape(48); CHECK_EQ(o("fige"), 0); CHECK(o("demo"));
+}
+
 /* ---------- choix des touches ---------- */
 static void frappe(int r, int b) { tenue = 8 * b + r; pas(3, 0); tenue = -1; key_set(m, r, b, false); pas(3, 0); }
 static void regle(void) { pas(2, 0); key_set(m, 5, 5, true); pas(1, 0); images(20, 0); key_set(m, 5, 5, false); images(20, 0); CHECK_EQ(mot(S("page1")), S("p_regl")); }
@@ -336,11 +356,10 @@ static void test_touches(void)
     repart(); frappe(6, 2); frappe(6, 3); key_set(m, 2, 1, true); images(12, ECHAP); images(20, 0); CHECK(au_titre()); static const int d[5] = {61, 62, 56, 36, 63}; for (int i = 0; i < 5; i++) CHECK_EQ(m->ram[S("tk") + (unsigned)i], d[i]);
     /* chaque touche nommée se reconnaît */
     int nb = 0; for (int c = 8; c < 64; c++) { repart(); int k = m->ram[S("noms") + (unsigned)c]; if (!k) { frappe(c & 7, c >> 3); if (c != 10) CHECK_EQ(o("n1"), 0); continue; } nb++; int pris = c == 62 || c == 56 || c == 36 || c == 63; frappe(c & 7, c >> 3); CHECK_EQ(o("n1"), !pris); if (!pris) CHECK_EQ(m->ram[S("tk")], c); }
-    printf("touches nommées : %d\n", nb); CHECK_EQ(nb, 48);
+    printf("touches nommées : %d\n", nb); CHECK_EQ(nb, 47);
 }
 
 /* ---------- sons ---------- */
-static int vol(int v) { return m->ay.reg[8 + v] & 15; }
 static int per(int v) { return m->ay.reg[2 * v] | (m->ay.reg[2 * v + 1] & 15) << 8; }
 static void sons(void)
 {
@@ -453,23 +472,73 @@ static bool copie_fichier(const char *de, const char *vers)
     return bon;
 }
 static void neuf(const char *rom, const char *d) { squale_free(m); memset(m, 0, sizeof *m); squale_init(m); if (rom) CHECK(squale_load_rom(m, rom)); else squale_open_rom(m); CHECK(squale_load_disk(m, 0, d)); squale_reset(m); }
-static void disquette(void)
+static sector_t *secteur(int p, int r)
 {
-    const char *essai = "build/essai.imd", *rom = "../Phosquale/roms/sqmon_2r1.bin", *dos = "../Phosquale/build/dos/systeme.imd";
-    CHECK(copie_fichier(fichier("imd"), essai)); neuf(NULL, essai); CHECK(attend_titre(6000)); essaie(); CHECK(!m->fdc.disk[0]->dirty); puts("disquette, moniteur libre : essayé");
-    if (access(rom, R_OK)) puts("disquette, moniteur d'origine : absent, pas essayé");
-    else { neuf(rom, essai); CHECK(attend_titre(6000)); essaie(); puts("disquette, moniteur d'origine : essayé"); }
-    if (access(dos, R_OK)) { puts("disquette, SQDOS : absent, pas essayé"); return; }
-    CHECK(copie_fichier(dos, essai)); CHECK_EQ(system("build/disque ajouter build/essai.imd -b build/SQLASTER.CMD SQLASTER.CMD > /dev/null"), 0);
-    neuf(NULL, essai); images(1000, 0); squale_type(m, "\n"); for (int i = 0; i < 400; i++) { type_tick(m); squale_frame(m); m->audio_len = 0; }
-    squale_type(m, "SQLASTER\n"); for (int i = 0; i < 400; i++) { type_tick(m); squale_frame(m); m->audio_len = 0; }
-    CHECK(attend_titre(6000)); essaie(); puts("disquette, SQDOS : essayé");
+    disk_t *d = m->fdc.disk[0];
+    for (int h = 0; h < 2; h++) if (d->t[p][h]) for (int i = 0; i < d->t[p][h]->count; i++) if (d->t[p][h]->s[i].r == r) return &d->t[p][h]->s[i];
+    return NULL;
+}
+static uint8_t *entree(const char *nom)                      /* du répertoire */
+{
+    for (int p = 0, r = 5; p || r; ) {
+        sector_t *x = secteur(p, r);
+        if (!x) return NULL;
+        for (int k = 16; k < 256; k += 24) if (!memcmp(x->data + k, nom, 11)) return x->data + k;
+        p = x->data[0]; r = x->data[1];
+    }
+    return NULL;
+}
+static sector_t *gardes(void) { uint8_t *e = entree("SQLASTERDAT"); return e ? secteur(e[13], e[14]) : NULL; }
+static bool sale(void) { return m->fdc.disk[0]->dirty; }
+static void gagne(int milliers) { commence(); score_a(milliers / 10, milliers % 10 << 4, 0); tue(); signe("BAC"); }
+static void retour(void) { pas(5, 0); pas(2, ECHAP); CHECK(au_titre()); }
+static void garde_scores(const char *rom, const char *essai)
+{
+    CHECK(copie_fichier(fichier("imd"), essai)); neuf(rom, essai); CHECK(attend_titre(6000)); essaie(); CHECK(!sale()); CHECK_EQ(o("surdisk"), 1);
+    /* un score et des touches s'écrivent, et reviennent après extinction */
+    neuf(rom, essai); CHECK(attend_titre(6000)); images(60, 0); gagne(12); CHECK_EQ(o("rate"), 0); CHECK(sale()); CHECK_EQ(rang(0), 12000); copie("garde"); CHECK_EQ(compte(5, 28, 40), 0); retour();
+    regle(); frappe(6, 2); frappe(6, 7); frappe(1, 2); frappe(4, 4); frappe(4, 2); images(100, 0); CHECK(au_titre()); CHECK_EQ(o("rate"), 0);
+    uint8_t tout[35]; memcpy(tout, m->ram + S("top"), 35); CHECK_EQ(tout[30], 22); CHECK(!memcmp(gardes()->data + 12, tout, 35)); CHECK(squale_eject(m, 0));
+    char ordre[120]; snprintf(ordre, sizeof ordre, "build/disque controler %s > /dev/null", essai); CHECK_EQ(system(ordre), 0);
+    neuf(rom, essai); CHECK(attend_titre(6000)); CHECK(!memcmp(m->ram + S("top"), tout, 35)); CHECK(!sale()); images(60, 0);
+    /* score trop faible : rien d'écrit */
+    commence(); tue(); pas(200, 0); CHECK(!sale()); retour();
+    /* protégée, fichier d'un autre, ou absente : échec signalé, le jeu continue */
+    m->fdc.disk[0]->protect = true; gagne(13); CHECK_EQ(o("rate"), 1); CHECK(!sale()); CHECK_EQ(rang(0), 13000); CHECK_EQ(compte(3, 0, 40), 0); m->fdc.disk[0]->protect = false; retour();
+    gardes()->data[4] = 'X'; gagne(14); CHECK_EQ(o("rate"), 1); CHECK(!sale()); gardes()->data[4] = 'S'; retour();
+    memcpy(entree("SQLASTERDAT"), "AUTRE   DAT", 11); gagne(15); CHECK_EQ(o("rate"), 1); CHECK(!sale()); memcpy(entree("AUTRE   DAT"), "SQLASTERDAT", 11); retour();
+    if (!rom) { disk_t *ote = m->fdc.disk[0]; m->fdc.disk[0] = NULL; gagne(16); CHECK_EQ(o("rate"), 1); m->fdc.disk[0] = ote; retour(); }      /* le moniteur d'origine, lui, attend la disquette */
+    /* tableau abîmé : ignoré ; secteur illisible : ignoré, puis récrit */
+    gagne(17); CHECK_EQ(o("rate"), 0); gardes()->data[13] ^= 1; CHECK(squale_eject(m, 0)); neuf(rom, essai); CHECK(attend_titre(6000)); CHECK_EQ(rang(0), 1000); CHECK_EQ(m->ram[S("tk")], 61);
+    gardes()->bad = true; m->fdc.disk[0]->dirty = true; CHECK(squale_eject(m, 0)); neuf(rom, essai); CHECK(attend_titre(6000)); CHECK_EQ(rang(0), 1000); images(60, 0);
+    gagne(18); CHECK_EQ(o("rate"), 0); CHECK(!gardes()->bad); CHECK_EQ(gardes()->data[12], 0x01); CHECK_EQ(gardes()->data[13], 0x80);
+}
+static void disquette(void) { garde_scores(NULL, "build/essai.imd"); puts("disquette, moniteur libre : essayé"); }
+static void origine(void)
+{
+    const char *rom = "../Phosquale/roms/sqmon_2r1.bin";
+    if (access(rom, R_OK)) { puts("disquette, moniteur d'origine : absent, pas essayé"); return; }
+    garde_scores(rom, "build/essai2.imd"); puts("disquette, moniteur d'origine : essayé");
+}
+static void sqdos(void)
+{
+    const char *essai = "build/essai3.imd", *dos = "../Phosquale/build/dos/systeme.imd";
+    if (access(dos, R_OK)) puts("disquette, SQDOS : absent, pas essayé");
+    else {
+        CHECK(copie_fichier(dos, essai)); CHECK_EQ(system("build/disque ajouter build/essai3.imd -b build/SQLASTER.CMD SQLASTER.CMD > /dev/null && build/disque ajouter build/essai3.imd -b build/vierge.dat SQLASTER.DAT > /dev/null"), 0);
+        neuf(NULL, essai); images(1000, 0); squale_type(m, "\n"); for (int i = 0; i < 400; i++) { type_tick(m); squale_frame(m); m->audio_len = 0; }
+        squale_type(m, "SQLASTER\n"); for (int i = 0; i < 400; i++) { type_tick(m); squale_frame(m); m->audio_len = 0; }
+        CHECK(attend_titre(6000)); images(60, 0); gagne(21); CHECK_EQ(o("rate"), 0); CHECK_EQ(gardes()->data[12], 0x02); CHECK(squale_eject(m, 0));
+        CHECK_EQ(system("build/disque controler build/essai3.imd > /dev/null"), 0); puts("disquette, SQDOS : essayé");
+    }
+    /* par la cartouche, rien ne touche à la disquette présente */
+    CHECK(copie_fichier(fichier("imd"), essai)); squale_free(m); memset(m, 0, sizeof *m); squale_init(m); squale_open_rom(m); CHECK(squale_load_disk(m, 0, essai)); allume(); gagne(19); CHECK_EQ(rang(0), 19000); CHECK(!sale()); CHECK_EQ(o("surdisk"), 0);
 }
 
 int main(int c, char **v)
 {
-    static const struct { const char *nom; void (*f)(void); } suites[] = {{"formes", formes}, {"regles", regles}, {"chocs", chocs}, {"soucoupe", soucoupe}, {"fin", fin}, {"attente", attente}, {"touches", test_touches},
-        {"sons", sons}, {"traces", traces}, {"joueur", joueur}, {"cassette", cassette}, {"disquette", disquette}};
+    static const struct { const char *nom; void (*f)(void); } suites[] = {{"formes", formes}, {"regles", regles}, {"chocs", chocs}, {"soucoupe", soucoupe}, {"fin", fin}, {"attente", attente}, {"pause", test_pause}, {"touches", test_touches},
+        {"sons", sons}, {"traces", traces}, {"joueur", joueur}, {"cassette", cassette}, {"disquette", disquette}, {"origine", origine}, {"sqdos", sqdos}};
     if (c < 3) return 2;
     snprintf(base, sizeof base, "%s", v[2]);
     FILE *f = fopen(fichier("sym"), "r");
